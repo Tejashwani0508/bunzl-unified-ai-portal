@@ -1,4 +1,4 @@
-import { BarChart3, ChevronLeft, ChevronRight, House, Settings, Shield } from 'lucide-react'
+import { BarChart3, ChevronLeft, ChevronRight, CircleHelp, House, Settings, Shield, UserRound } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 interface SidebarProps {
@@ -14,6 +14,8 @@ export default function Sidebar({ collapsed, mobileOpen, isAdmin, onToggle, onNa
     { label: 'Home', path: '/home', icon: House },
     { label: 'Usage', path: '/usage', icon: BarChart3 },
     { label: 'Settings', path: '/settings', icon: Settings },
+    { label: 'My Profile', path: '/profile', icon: UserRound },
+    { label: 'Help & Support', path: '/help', icon: CircleHelp },
     ...(isAdmin ? [{ label: 'Admin', path: '/admin/users', icon: Shield }] : []),
   ]
   return (

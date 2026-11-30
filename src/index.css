@@ -89,7 +89,7 @@ h1 { margin-top: 9px; font-size: clamp(24px, 2.2vw, 32px); line-height: 1.2; let
 .progress-fill { height: 100%; background: #6caf40; border-radius: inherit; }
 .applications-section { margin-top: 45px; }
 .app-count { display: flex; align-items: center; gap: 4px; color: #579f29; font-size: 11px; font-weight: 600; white-space: nowrap; }
-.apps-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 17px; }
+.apps-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 17px; }
 .app-card { display: flex; flex-direction: column; min-height: 237px; padding: 22px; }
 .app-icon { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 10px; background: #eaf3e7; color: #579f29; font-family: Arial, sans-serif; font-size: 29px; font-weight: 700; line-height: 1; }
 .app-icon.asknexa { background: #eaf2f8; color: #3978a7; }
@@ -171,13 +171,13 @@ td strong { color: #153757; }
   .main-content, .sidebar-collapsed .main-content { padding-top: 68px; padding-left: 65px; }
   .content-wrap { padding: 32px 20px; }
   .metrics-grid { grid-template-columns: 1fr; }
+  .apps-grid { grid-template-columns: 1fr; }
   .metric-card { min-height: 0; }
   .workspace-layout { grid-template-columns: 1fr; }
   .settings-grid, .help-grid { grid-template-columns: 1fr; }
   .period-label { display: none; }
 }
 @media (max-width: 460px) {
-  .apps-grid { grid-template-columns: 1fr; }
   .app-card { min-height: 210px; }
   .section-heading { align-items: flex-start; }
   .app-count { display: none; }

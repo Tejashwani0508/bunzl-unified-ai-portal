@@ -1,5 +1,4 @@
-import { Activity, ArrowUpRight, Coins, ExternalLink, Sparkles, Wallet } from 'lucide-react'
-import MetricCard from '../components/MetricCard'
+import { ArrowUpRight, ExternalLink, Sparkles } from 'lucide-react'
 import type { Module, Quota } from '../services/api'
 
 interface HomeProps {
@@ -11,9 +10,7 @@ interface HomeProps {
   launching: string | null
 }
 
-export default function Home({ modules, quota, breakdown, onOpen, onRetry, launching }: HomeProps) {
-  const percent = quota.limit > 0 ? Math.min(100, quota.used / quota.limit * 100) : 0
-  const severity = quota.limit > 0 && quota.used / quota.limit > .9 ? 'critical' : quota.limit > 0 && quota.used / quota.limit > .75 ? 'warning' : ''
+export default function Home({ modules, breakdown, onOpen, onRetry, launching }: HomeProps) {
   return (
     <>
       <section className="welcome">
@@ -21,17 +18,8 @@ export default function Home({ modules, quota, breakdown, onOpen, onRetry, launc
         <h1>Welcome to Bunzl Unified AI Portal</h1>
         <p>Access your approved AI tools, track your usage, and manage your quota in one place.</p>
       </section>
-      <section className="dashboard-section" aria-labelledby="usage-heading">
-        <div className="section-heading"><div><h2 id="usage-heading">Your monthly quota</h2><p>Resets {new Date(quota.resetDate).toLocaleDateString()} · Updated {new Date(quota.asOf).toLocaleString()}</p></div><span className="period-label">MONTHLY OVERVIEW</span></div>
-        {severity && <p className={`quota-warning ${severity}`}>{severity === 'critical' ? 'Your token usage is above 90%.' : 'Your token usage is above 75%.'}</p>}
-        <div className="metrics-grid">
-          <MetricCard label="Monthly allocation" value={quota.limit} icon={Wallet} detail="Tokens allocated this month" />
-          <MetricCard label="Tokens consumed" value={quota.used} icon={Activity} detail={quota.limit > 0 ? `${percent.toFixed(1)}% of monthly allocation used` : 'No allocation available'} progress={percent} />
-          <MetricCard label="Remaining quota" value={quota.remaining} icon={Coins} detail={`${quota.reserved.toLocaleString('en-US')} tokens reserved`} />
-        </div>
-      </section>
       <section className="dashboard-section applications-section" aria-labelledby="apps-heading">
-        <div className="section-heading"><div><h2 id="apps-heading">Your AI applications</h2><p>Applications assigned to you and ready to use.</p></div><span className="app-count"><ArrowUpRight size={15} /> {modules.length} available</span></div>
+        <div className="section-heading"><div><h2 id="apps-heading">You can select your AI Application</h2><p>Applications assigned to you and ready to use.</p></div><span className="app-count"><ArrowUpRight size={15} /> {modules.length} available</span></div>
         {modules.length === 0 ? <div className="empty-panel">No applications are assigned to you. Contact your administrator. <button className="secondary-button" onClick={onRetry}>Retry</button></div> : (
           <div className="apps-grid">
             {modules.map((module) => (

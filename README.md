@@ -2,13 +2,13 @@
 
 ## Bunzl Unified AI Portal
 
-The development dashboard uses a separate mock API for demo sign-in, assigned
-modules, quota, requests, sessions, usage history, settings, and basic admin
-operations. Applications
-open in separate tabs. No real AI provider or notification service is called.
-Demo tokens are held in memory, not localStorage. The selected employee ID is
-saved separately under `bunzl-demo-employee-session-v1` and restored after a
-refresh. Data from the earlier localStorage prototype is not imported or deleted.
+The development demo runs entirely in the browser. Applications open in separate
+tabs; no real authentication, AI provider, or notification service is used.
+The selected employee is saved under `bunzl-demo-session` and restored after a
+refresh. Demo usage, sessions, and preferences are saved separately under
+`bunzl-demo-local-service-v1`. If present, usage totals from the earlier
+`bunzl-demo-v1` prototype are used as the initial balance; that key is never
+changed or deleted. Earlier request history and preferences are not imported.
 
 ### Run the demo
 
@@ -18,13 +18,7 @@ Install Node.js 24 or newer. From the project folder run:
 npm install
 ```
 
-In one terminal, start the mock API:
-
-```sh
-npm run dev:mock
-```
-
-In a second terminal, start the frontend:
+Start the frontend:
 
 ```sh
 npm run dev
@@ -34,13 +28,17 @@ Open the frontend address printed by Vite. Choose an employee and select Login.
 The three employee names use the existing shared demo account and usage balance;
 their IDs are presentation-only and do not provide real authentication or
 per-employee permissions. Logout clears the selected employee session only.
+Settings contains the shared demo notification preferences; My Profile shows
+the selected employee's details. Employee email addresses are unconfigured until
+added to the employee configuration.
 Open Spark, submit a request in the new tab, select **Exit session**, and return
 to the portal. The session summary and refreshed quota will appear.
 
-The mock listens on `127.0.0.1:3001` and stores data only in server memory;
-restarting it resets the demo. Vite proxies `/api` to the mock in development.
-The demo is not real authentication, authorization, or production metering.
-Avoid entering sensitive information.
+The frontend demo does not need the mock API. Its data is shared between demo
+profiles in the same browser and remains after logout. Vite's `/api` proxy is
+retained for the separate API-backed integration paths. The demo is not real
+authentication, authorization, or production metering. Avoid entering sensitive
+information.
 
 ### Verify
 
@@ -53,7 +51,7 @@ npx playwright install chromium --only-shell
 npm run test:e2e
 ```
 
-Browser tests start separate mock and Vite processes on ports 3002 and 4174.
+Browser tests start only Vite on port 4174.
 
 ### Production integration status
 

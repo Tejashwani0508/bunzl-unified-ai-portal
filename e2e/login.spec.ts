@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 
-const sessionKey = 'bunzl-demo-employee-session-v1'
+const sessionKey = 'bunzl-demo-session'
 const usageKey = 'bunzl-demo-v1'
+const usageData = JSON.stringify({ usage: { spark: 110000, asknexa: 80000, matchpoint: 40000, scout: 25000 }, history: [], preferences: { emailUpdates: true, quotaAlerts: true } })
 
 for (const employee of [
   { id: 'EMP001', name: 'Tejashwani Paidi' },
@@ -9,13 +10,15 @@ for (const employee of [
   { id: 'EMP003', name: 'Anupama' },
 ]) {
   test(`${employee.name} can log in, refresh, navigate, and log out`, async ({ page }) => {
-    await page.route('**/api/sessions?status=completed', (route) => route.fulfill({ json: [] }))
+    const apiRequests: string[] = []
+    page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/') || new URL(request.url()).port === '3001') apiRequests.push(request.url()) })
     await page.goto('/login')
-    await page.evaluate((key) => localStorage.setItem(key, 'existing usage data'), usageKey)
+    await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: usageKey, value: usageData })
     await page.getByLabel('Demo profile').selectOption(employee.id)
     await page.getByRole('button', { name: 'Login' }).click()
     await expect(page.getByRole('banner').getByText(`${employee.name} · Employee`)).toBeVisible()
-    expect(await page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBe(employee.id)
+    expect(JSON.parse((await page.evaluate((key) => localStorage.getItem(key), sessionKey)) ?? 'null')).toMatchObject({ id: employee.id, name: employee.name, designation: 'Employee' })
+    await expect(page.locator('.header-quota')).toHaveText('745,000 tokens left')
     await page.getByRole('link', { name: 'Usage' }).click()
     await page.reload()
     await expect(page).toHaveURL(/\/usage$/)
@@ -23,11 +26,27 @@ for (const employee of [
     await page.getByRole('link', { name: 'Settings' }).click()
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
     await expect(page.getByRole('banner').getByText(`${employee.name} · Employee`)).toBeVisible()
-    await expect(page.getByRole('definition').filter({ hasText: employee.name })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Notification preferences' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /employee (profile|information)/i })).toHaveCount(0)
+    const savedSession = await page.evaluate((key) => localStorage.getItem(key), sessionKey)
+    await page.getByRole('link', { name: 'My Profile' }).click()
+    await expect(page).toHaveURL(/\/profile$/)
+    await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible()
+    const profile = page.getByRole('region').filter({ has: page.getByRole('heading', { name: 'Employee Information' }) })
+    await expect(profile.locator('dl div').filter({ has: page.getByText('Employee ID', { exact: true }) }).locator('dd')).toHaveText(employee.id)
+    await expect(profile.locator('dl div').filter({ has: page.getByText('Full Name', { exact: true }) }).locator('dd')).toHaveText(employee.name)
+    await expect(profile.locator('dl div').filter({ has: page.getByText('Email Address', { exact: true }) }).locator('dd')).toHaveText('Not configured')
+    await expect(profile.locator('dl div').filter({ has: page.getByText('Designation', { exact: true }) }).locator('dd')).toHaveText('Employee')
+    await expect(profile.locator('dl div').filter({ has: page.getByText('Role', { exact: true }) }).locator('dd')).toHaveText('employee')
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible()
+    await expect(page.getByText(employee.name, { exact: true })).toBeVisible()
+    expect(await page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBe(savedSession)
     await page.getByRole('button', { name: 'Logout' }).click()
     await expect(page).toHaveURL(/\/login$/)
     expect(await page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBeNull()
-    expect(await page.evaluate((key) => localStorage.getItem(key), usageKey)).toBe('existing usage data')
+    expect(await page.evaluate((key) => localStorage.getItem(key), usageKey)).toBe(usageData)
+    expect(apiRequests).toEqual([])
   })
 }
 
@@ -54,15 +73,6 @@ test('reports storage failure instead of starting an unpersisted session', async
   await expect(page).toHaveURL(/\/login$/)
 })
 
-test('reports a restore failure and retains the saved employee', async ({ page }) => {
-  await page.goto('/login')
-  await page.evaluate((key) => localStorage.setItem(key, 'EMP002'), sessionKey)
-  await page.route('**/api/demo/login', (route) => route.abort())
-  await page.reload()
-  await expect(page.getByRole('alert')).toContainText('Unable to restore your demo session')
-  expect(await page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBe('EMP002')
-})
-
 test('an invalid saved session is reported without touching usage data', async ({ page }) => {
   await page.goto('/login')
   await page.evaluate(({ session, usage }) => { localStorage.setItem(session, 'unknown'); localStorage.setItem(usage, 'existing usage data') }, { session: sessionKey, usage: usageKey })
@@ -72,7 +82,6 @@ test('an invalid saved session is reported without touching usage data', async (
 })
 
 test('employee selections retain the shared demo balance', async ({ page }) => {
-  await page.route('**/api/sessions?status=completed', (route) => route.fulfill({ json: [] }))
   await page.goto('/login')
   await page.getByLabel('Demo profile').selectOption('EMP001')
   await page.getByRole('button', { name: 'Login' }).click()
@@ -83,11 +92,62 @@ test('employee selections retain the shared demo balance', async ({ page }) => {
   await page.getByRole('button', { name: 'Login' }).click()
   await expect(page.getByRole('banner').getByText('Anupama · Employee')).toBeVisible()
   await expect(page.locator('.header-quota')).toHaveText(balance ?? '')
+  await page.getByRole('link', { name: 'My Profile' }).click()
+  await expect(page.getByText('Anupama', { exact: true })).toBeVisible()
+  await expect(page.getByText('EMP003', { exact: true })).toBeVisible()
+  await expect(page.getByText('Tejashwani Paidi', { exact: true })).toHaveCount(0)
+})
+
+test('existing employee session remains unchanged when saving preferences', async ({ page }) => {
+  const savedSession = JSON.stringify({ id: 'EMP002', name: 'Ashok', designation: 'Employee', role: 'employee' })
+  await page.goto('/login')
+  await page.evaluate(({ session, usage, saved, existing }) => {
+    localStorage.setItem(session, saved)
+    localStorage.setItem(usage, existing)
+  }, { session: sessionKey, usage: usageKey, saved: savedSession, existing: usageData })
+  await page.reload()
+  await page.getByRole('link', { name: 'My Profile' }).click()
+  await expect(page.getByText('Ashok', { exact: true })).toBeVisible()
+  await expect(page.getByText('Not configured', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByLabel('Usage digest').uncheck()
+  await page.getByRole('button', { name: 'Save Preferences' }).click()
+  await expect(page.getByRole('status')).toHaveText('Preferences saved.')
+  await page.reload()
+  await expect(page.getByLabel('Usage digest')).not.toBeChecked()
+  expect(await page.evaluate((key) => localStorage.getItem(key), sessionKey)).toBe(savedSession)
+  expect(await page.evaluate((key) => localStorage.getItem(key), usageKey)).toBe(usageData)
+})
+
+test('logout preserves locally saved preferences', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByLabel('Demo profile').selectOption('EMP001')
+  await page.getByRole('button', { name: 'Login' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByLabel('Quota alerts').uncheck()
+  await page.getByRole('button', { name: 'Save Preferences' }).click()
+  await expect(page.getByRole('status')).toHaveText('Preferences saved.')
+  await page.reload()
+  await expect(page.getByLabel('Quota alerts')).not.toBeChecked()
+  await expect(page.getByLabel('Usage digest')).toBeChecked()
+  await page.getByRole('button', { name: 'Logout' }).click()
+  await page.getByLabel('Demo profile').selectOption('EMP002')
+  await page.getByRole('button', { name: 'Login' }).click()
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByLabel('Quota alerts')).not.toBeChecked()
+})
+
+test('invalid legacy usage is reported without replacing it', async ({ page }) => {
+  await page.goto('/login')
+  await page.evaluate((key) => localStorage.setItem(key, 'invalid data'), usageKey)
+  await page.getByLabel('Demo profile').selectOption('EMP001')
+  await page.getByRole('button', { name: 'Login' }).click()
+  await expect(page.getByText('Existing demo usage data is invalid.').first()).toBeVisible()
+  expect(await page.evaluate((key) => localStorage.getItem(key), usageKey)).toBe('invalid data')
 })
 
 test('the longest employee name remains visible on a narrow mobile screen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })
-  await page.route('**/api/sessions?status=completed', (route) => route.fulfill({ json: [] }))
   await page.goto('/login')
   await page.getByLabel('Demo profile').selectOption('EMP001')
   await page.getByRole('button', { name: 'Login' }).click()
