@@ -16,7 +16,7 @@ export default function Header({ employee, quota, onMenu, onSignOut }: HeaderPro
       <div className="brand">
         <img className="brand-image" src="/assets/bunzl-logo.png" alt="Bunzl" />
         <span className="brand-divider" aria-hidden="true" />
-        <div><span className="portal-title">Unified AI Portal</span><span className="brand-subtitle">One portal. Multiple AI tools.</span></div>
+        <div><span className="portal-title">Bunzl AI Hub</span><span className="brand-subtitle">One portal. Multiple AI tools.</span></div>
       </div>
       <div className="header-user">
         {quota && <span className="header-quota">{quota.remaining.toLocaleString('en-US')} tokens left</span>}

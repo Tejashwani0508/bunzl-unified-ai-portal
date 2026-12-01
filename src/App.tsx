@@ -57,7 +57,7 @@ function Login({ onLogin, initialError }: { onLogin: (auth: Auth) => void; initi
   }
   return <div className="login-screen"><div className="login-card">
     <img className="login-logo" src="/assets/bunzl-logo.png" alt="Bunzl" />
-    <span className="eyebrow">UNIFIED AI PORTAL</span><h1>Welcome to Bunzl AI</h1>
+    <span className="eyebrow">BUNZL AI HUB</span><h1>Welcome to Bunzl AI</h1>
     {demoMode ? <>
       <p>Sign in with a demo profile to explore your assigned AI applications.</p>
       <div className="demo-banner login-banner">DEMO MODE · No real authentication</div>

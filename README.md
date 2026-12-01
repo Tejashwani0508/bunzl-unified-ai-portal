@@ -1,6 +1,6 @@
 # React + TypeScript + Vite
 
-## Bunzl Unified AI Portal
+## Bunzl AI Hub
 
 The development demo runs entirely in the browser. Applications open in separate
 tabs; no real authentication, AI provider, or notification service is used.

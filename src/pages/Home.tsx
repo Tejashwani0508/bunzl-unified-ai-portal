@@ -15,7 +15,7 @@ export default function Home({ modules, breakdown, onOpen, onRetry, launching }:
     <>
       <section className="welcome">
         <span className="eyebrow">YOUR AI WORKSPACE</span>
-        <h1>Welcome to Bunzl Unified AI Portal</h1>
+        <h1>Welcome to Bunzl AI Hub</h1>
         <p>Access your approved AI tools, track your usage, and manage your quota in one place.</p>
       </section>
       <section className="dashboard-section applications-section" aria-labelledby="apps-heading">

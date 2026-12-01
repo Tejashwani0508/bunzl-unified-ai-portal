@@ -1,7 +1,7 @@
 export default function Help() {
   return (
     <>
-      <section className="welcome"><span className="eyebrow">WE'RE HERE TO HELP</span><h1>Help &amp; Support</h1><p>Learn how to get started with the Unified AI Portal.</p></section>
+      <section className="welcome"><span className="eyebrow">WE'RE HERE TO HELP</span><h1>Help &amp; Support</h1><p>Learn how to get started with the Bunzl AI Hub.</p></section>
       <div className="help-grid dashboard-section">
         <section className="workspace-card help-card"><h2>Portal overview</h2><p>The portal brings your assigned AI applications together in one place. Each application has a simulated workspace for this demo.</p></section>
         <section className="workspace-card help-card"><h2>Access AI applications</h2><p>From Home, select an application and enter a request in its workspace. Select Exit session and return to the portal tab.</p></section>
