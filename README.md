@@ -40,6 +40,15 @@ retained for the separate API-backed integration paths. The demo is not real
 authentication, authorization, or production metering. Avoid entering sensitive
 information.
 
+Pulse, Nova AI, and Atlas appear with placeholder descriptions and zero initial
+usage. Configure `VITE_PULSE_URL`, `VITE_NOVA_AI_URL`, and `VITE_ATLAS_URL` with
+approved absolute HTTP(S) URLs to enable their links; leave them empty until the
+integrations are available. Their descriptions can be set using the corresponding
+`VITE_PULSE_DESCRIPTION`, `VITE_NOVA_AI_DESCRIPTION`, and
+`VITE_ATLAS_DESCRIPTION` variables. Restart Vite after changing these values.
+These external links do not yet report usage to the portal; merely configuring a
+URL does not provide token metering or authentication.
+
 ### Verify
 
 ```sh
@@ -52,6 +61,18 @@ npm run test:e2e
 ```
 
 Browser tests start only Vite on port 4174.
+To additionally test configured and invalid application URLs without contacting
+an external service, run the following in PowerShell:
+
+```powershell
+$env:TEST_CONFIGURED_INTEGRATIONS='1'
+$env:VITE_PULSE_URL='https://example.test/pulse'
+$env:VITE_PULSE_DESCRIPTION='Configured test description'
+$env:VITE_NOVA_AI_URL='javascript:alert(1)'
+npx playwright test dashboard.spec.ts --grep 'configured integrations validate'
+```
+
+Clear these test environment variables afterwards.
 
 ### Production integration status
 

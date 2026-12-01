@@ -5,13 +5,23 @@ test('home shows applications while usage retains quota information', async ({ p
   await expect(page).toHaveURL(/\/login$/)
   await page.getByLabel('Demo profile').selectOption('EMP001')
   await page.getByRole('button', { name: 'Login' }).click()
-  await expect(page.getByRole('heading', { name: 'Welcome to Bunzl Bunzl AI Hub' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome to Bunzl AI Hub' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'You can select your AI Application', exact: true })).toBeVisible()
-  for (const name of ['Spark', 'AskNexa', 'MatchPoint', 'Scout']) await expect(page.getByRole('button', { name: `Open ${name}` })).toBeVisible()
+  for (const name of ['Spark', 'AskNexa', 'MatchPoint', 'Scout', 'Pulse', 'Nova AI', 'Atlas']) await expect(page.getByRole('button', { name: `Open ${name}` })).toBeVisible()
+  for (const name of ['Pulse', 'Nova AI', 'Atlas']) {
+    const card = page.locator('.app-card').filter({ has: page.getByRole('heading', { name, exact: true }) })
+    await expect(card).toContainText('Application description to be configured')
+    await expect(card).toContainText('0 tokens used')
+  }
   await expect(page.locator('main .metrics-grid')).toHaveCount(0)
   await page.getByRole('link', { name: 'Usage' }).click()
   for (const label of ['Monthly allocation', 'Tokens consumed', 'Remaining quota']) await expect(page.locator('.metric-card').filter({ hasText: label })).toBeVisible()
   await expect(page.getByText('755,000', { exact: true })).toBeVisible()
+  for (const name of ['Spark', 'AskNexa', 'MatchPoint', 'Scout', 'Pulse', 'Nova AI', 'Atlas']) {
+    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
+    await expect(row).toBeVisible()
+    if (['Pulse', 'Nova AI', 'Atlas'].includes(name)) await expect(row.getByRole('cell').last()).toHaveText('0')
+  }
 })
 
 for (const { width, columns } of [{ width: 1440, columns: 4 }, { width: 1024, columns: 2 }, { width: 600, columns: 1 }, { width: 390, columns: 1 }]) {
@@ -21,20 +31,27 @@ for (const { width, columns } of [{ width: 1440, columns: 4 }, { width: 1024, co
     await page.getByLabel('Demo profile').selectOption('EMP001')
     await page.getByRole('button', { name: 'Login' }).click()
     const cards = page.locator('.apps-grid .app-card')
-    await expect(cards).toHaveCount(4)
+    await expect(cards).toHaveCount(7)
     const boxes = await cards.evaluateAll((elements) => elements.map((element) => {
       const { x, y, width: cardWidth, height } = element.getBoundingClientRect()
       return { x, y, width: cardWidth, height }
     }))
-    expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(4 / columns)
+    expect(new Set(boxes.map((box) => Math.round(box.y))).size).toBe(Math.ceil(7 / columns))
     expect(new Set(boxes.map((box) => Math.round(box.x))).size).toBe(columns)
     expect(Math.max(...boxes.map((box) => box.height)) - Math.min(...boxes.map((box) => box.height))).toBeLessThan(1)
     expect(Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width))).toBeLessThan(1)
+    const buttonOffsets = await cards.evaluateAll((elements) => elements.map((element) => {
+      const card = element.getBoundingClientRect()
+      const button = element.querySelector('button')
+      if (!button) throw new Error('Application button is missing.')
+      return card.bottom - button.getBoundingClientRect().bottom
+    }))
+    expect(Math.max(...buttonOffsets) - Math.min(...buttonOffsets)).toBeLessThan(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 }
 
-test('all application buttons open workspaces and requests consume tokens', async ({ page, context }) => {
+test('existing application buttons open workspaces and requests consume tokens', async ({ page, context }) => {
   await page.goto('/login')
   await page.getByLabel('Demo profile').selectOption('EMP001')
   await page.getByRole('button', { name: 'Login' }).click()
@@ -56,6 +73,48 @@ test('all application buttons open workspaces and requests consume tokens', asyn
   for (const [label, total] of [['Spark', '102,500'], ['AskNexa', '82,500'], ['MatchPoint', '42,500'], ['Scout', '27,500']]) {
     await expect(page.getByRole('row').filter({ hasText: label }).filter({ hasText: total }).first()).toBeVisible()
   }
+})
+
+test('new applications report unconfigured integrations without opening a tab or changing usage', async ({ page, context }) => {
+  await page.goto('/login')
+  await page.getByLabel('Demo profile').selectOption('EMP001')
+  await page.getByRole('button', { name: 'Login' }).click()
+  const before = await page.evaluate(() => ({
+    session: localStorage.getItem('bunzl-demo-session'),
+    legacy: localStorage.getItem('bunzl-demo-v1'),
+    service: localStorage.getItem('bunzl-demo-local-service-v1'),
+  }))
+  for (const name of ['Pulse', 'Nova AI', 'Atlas']) {
+    await page.getByRole('button', { name: `Open ${name}` }).click()
+    await expect(page.getByRole('alert')).toHaveText('Application integration is not configured yet.')
+    expect(context.pages()).toHaveLength(1)
+  }
+  expect(await page.evaluate(() => ({
+    session: localStorage.getItem('bunzl-demo-session'),
+    legacy: localStorage.getItem('bunzl-demo-v1'),
+    service: localStorage.getItem('bunzl-demo-local-service-v1'),
+  }))).toEqual(before)
+})
+
+test('configured integrations validate URLs and open safely', async ({ page, context }) => {
+  test.skip(process.env.TEST_CONFIGURED_INTEGRATIONS !== '1', 'Run with the test integration environment described in the README.')
+  await context.route('https://example.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Test application</title>' }))
+  await page.goto('/login')
+  await page.getByLabel('Demo profile').selectOption('EMP001')
+  await page.getByRole('button', { name: 'Login' }).click()
+  await expect(page.locator('.app-card').filter({ has: page.getByRole('heading', { name: 'Pulse', exact: true }) })).toContainText('Configured test description')
+  const opened = page.waitForEvent('popup')
+  await page.getByRole('button', { name: 'Open Pulse' }).click()
+  const popup = await opened
+  await expect(popup).toHaveURL('https://example.test/pulse')
+  expect(await popup.evaluate(() => window.opener)).toBeNull()
+  await popup.close()
+  await page.getByRole('button', { name: 'Open Nova AI' }).click()
+  await expect(page.getByRole('alert')).toHaveText('The configured application URL is invalid.')
+  expect(context.pages()).toHaveLength(1)
+  await page.evaluate(() => { window.open = () => null })
+  await page.getByRole('button', { name: 'Open Pulse' }).click()
+  await expect(page.getByRole('link', { name: 'Open application' })).toHaveAttribute('href', 'https://example.test/pulse')
 })
 
 test('a demo request is metered locally and summarized on return', async ({ page, context }) => {

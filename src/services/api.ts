@@ -25,6 +25,7 @@ export interface Module {
   isEnabled: boolean
   features: string[]
   quota?: Quota
+  integrationUrl?: string
 }
 
 export interface Session {

@@ -142,6 +142,18 @@ function Portal({ auth, onSignOut, sessionError }: { auth: Auth; onSignOut: () =
     navigate(path)
   }
   async function openModule(module: Module) {
+    if (demoMode && module.integrationUrl !== undefined) {
+      setLaunchError(''); setFallbackUrl('')
+      if (!module.integrationUrl.trim()) { setLaunchError('Application integration is not configured yet.'); return }
+      let url: URL
+      try { url = new URL(module.integrationUrl) }
+      catch { setLaunchError('The configured application URL is invalid.'); return }
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) { setLaunchError('The configured application URL is invalid.'); return }
+      const tab = window.open('about:blank', '_blank')
+      if (tab) { tab.opener = null; tab.location.href = url.href }
+      else { setFallbackUrl(url.href); setLaunchError('Your browser blocked the new tab. Use the link below to open the application.') }
+      return
+    }
     const tab = window.open('about:blank', '_blank')
     if (tab) tab.opener = null
     setLaunching(module.moduleName); setLaunchError(''); setFallbackUrl('')

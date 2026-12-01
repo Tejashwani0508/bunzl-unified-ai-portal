@@ -5,12 +5,15 @@ const storageKey = 'bunzl-demo-local-service-v1'
 const cost = 2_500
 const limit = 1_000_000
 const expiryMs = 120_000
-const baseline: Record<string, number> = { spark: 100_000, asknexa: 80_000, matchpoint: 40_000, scout: 25_000 }
+const baseline: Record<string, number> = { spark: 100_000, asknexa: 80_000, matchpoint: 40_000, scout: 25_000, pulse: 0, novaai: 0, atlas: 0 }
 const modules: Module[] = [
   { moduleName: 'spark', displayName: 'Spark', description: 'Specification, planning and requirement knowledge.', isEnabled: true, features: ['request'] },
   { moduleName: 'asknexa', displayName: 'AskNexa', description: 'Enterprise knowledge search and insights.', isEnabled: true, features: ['request'] },
   { moduleName: 'matchpoint', displayName: 'MatchPoint', description: 'AI-powered matching and recommendations.', isEnabled: true, features: ['request'] },
   { moduleName: 'scout', displayName: 'Scout', description: 'Intelligent product and information search.', isEnabled: true, features: ['request'] },
+  { moduleName: 'pulse', displayName: 'Pulse', description: import.meta.env.VITE_PULSE_DESCRIPTION || 'Application description to be configured', isEnabled: true, features: [], integrationUrl: import.meta.env.VITE_PULSE_URL || '' },
+  { moduleName: 'novaai', displayName: 'Nova AI', description: import.meta.env.VITE_NOVA_AI_DESCRIPTION || 'Application description to be configured', isEnabled: true, features: [], integrationUrl: import.meta.env.VITE_NOVA_AI_URL || '' },
+  { moduleName: 'atlas', displayName: 'Atlas', description: import.meta.env.VITE_ATLAS_DESCRIPTION || 'Application description to be configured', isEnabled: true, features: [], integrationUrl: import.meta.env.VITE_ATLAS_URL || '' },
 ]
 
 interface LocalSession extends Session { lastHeartbeat: number }
@@ -19,7 +22,7 @@ interface LocalData { startingUsage: Record<string, number>; sessions: LocalSess
 function isUsage(value: unknown): value is Record<string, number> {
   if (!value || typeof value !== 'object') return false
   const usage = value as Record<string, unknown>
-  return Object.keys(baseline).every((name) => typeof usage[name] === 'number' && Number.isSafeInteger(usage[name]) && usage[name] >= 0)
+  return Object.entries(baseline).every(([name, initial]) => (usage[name] === undefined && initial === 0) || (typeof usage[name] === 'number' && Number.isSafeInteger(usage[name]) && usage[name] >= 0))
 }
 
 function parseSaved(value: string, message: string): unknown {
@@ -38,7 +41,7 @@ function readData(): LocalData {
     if (legacy !== null) {
       const value = parseSaved(legacy, 'Existing demo usage data is invalid.')
       if (!value || typeof value !== 'object' || !('usage' in value) || !isUsage(value.usage)) throw new Error('Existing demo usage data is invalid.')
-      startingUsage = { ...value.usage }
+      startingUsage = { ...baseline, ...value.usage }
     }
     return { startingUsage, sessions: [], ledger: [], settings: { quotaAlerts: true, usageDigest: true } }
   }
@@ -55,7 +58,7 @@ function readData(): LocalData {
     return typeof v.requestId === 'string' && typeof v.moduleName === 'string' && typeof v.timestamp === 'string' && typeof v.totalTokens === 'number' && typeof v.status === 'string' && (v.estimatedCostUsd === null || typeof v.estimatedCostUsd === 'number')
   }
   if (!value.sessions.every(validSession) || !value.ledger.every(validRow)) throw new Error('Saved demo data is invalid.')
-  return { startingUsage: value.startingUsage, sessions: value.sessions, ledger: value.ledger, settings: { quotaAlerts: value.settings.quotaAlerts, usageDigest: value.settings.usageDigest } }
+  return { startingUsage: { ...baseline, ...value.startingUsage }, sessions: value.sessions, ledger: value.ledger, settings: { quotaAlerts: value.settings.quotaAlerts, usageDigest: value.settings.usageDigest } }
 }
 
 function writeData(data: LocalData) {
@@ -81,7 +84,9 @@ function getSession(data: LocalData, id: string): LocalSession {
 }
 
 function requireModule(name: string) {
-  if (!modules.some((module) => module.moduleName === name)) throw new ApiError('Unknown module.', 400, 'INVALID_MODULE')
+  const module = modules.find((item) => item.moduleName === name)
+  if (!module) throw new ApiError('Unknown module.', 400, 'INVALID_MODULE')
+  return module
 }
 
 export const demoApi = {
@@ -101,7 +106,7 @@ export const demoApi = {
     return { items: rows.slice((page - 1) * pageSize, page * pageSize), total: rows.length, page, pageSize }
   },
   start: async (_token: string, moduleName: string): Promise<Session> => {
-    requireModule(moduleName)
+    if (requireModule(moduleName).integrationUrl !== undefined) throw new ApiError('Application integration is not configured for demo sessions.', 400, 'INVALID_MODULE')
     const data = readData()
     const session: LocalSession = { sessionId: crypto.randomUUID(), moduleName, status: 'active', startedAt: new Date().toISOString(), lastHeartbeat: Date.now(), tokensUsed: 0 }
     data.sessions.push(session)
