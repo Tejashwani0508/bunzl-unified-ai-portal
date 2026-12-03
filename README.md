@@ -42,6 +42,12 @@ the browser can select an administrator or change local data; they do not
 provide security or privacy. Do not enter sensitive information. Vite's `/api`
 proxy is retained for separate API-backed integration paths.
 
+The floating feedback form is a browser-only demo. It stores submissions under
+`bunzl-demo-feedback-v1:<employee-id>` and does not send them to a server.
+Emails that are not configured in a profile must be entered in the form. No
+employee-facing feedback list is provided; browser storage is not private from
+other people using the same browser.
+
 Pulse, Nova AI, and Atlas appear with placeholder descriptions and zero initial
 usage. Configure `VITE_PULSE_URL`, `VITE_NOVA_AI_URL`, and `VITE_ATLAS_URL` with
 approved absolute HTTP(S) URLs to enable their links; leave them empty until the

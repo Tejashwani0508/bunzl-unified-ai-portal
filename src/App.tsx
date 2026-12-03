@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tan
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import Header from './components/Header'
 import Sidebar from './components/Sidebar'
+import Feedback from './components/Feedback'
 import Home from './pages/Home'
 import ApiUsage from './pages/ApiUsage'
 import ApiSettings from './pages/ApiSettings'
@@ -109,6 +110,7 @@ function Portal({ auth, onSignOut, onAuthRefresh, sessionError }: { auth: Auth; 
   const [launchError, setLaunchError] = useState('')
   const [fallbackUrl, setFallbackUrl] = useState('')
   const [seen, setSeen] = useState<Set<string>>(() => new Set())
+  const [feedbackOpen, setFeedbackOpen] = useState(false)
   const navigate = useNavigate()
   const client = useQueryClient()
   const modules = useQuery({ queryKey: ['modules', auth.token], queryFn: ({ signal }) => api.modules(auth.token, signal) })
@@ -205,7 +207,8 @@ function Portal({ auth, onSignOut, onAuthRefresh, sessionError }: { auth: Auth; 
         </Routes>
       </> : null}
     </div></main>
-    {session && <SessionDialog session={session} onClose={() => dismiss('/home')} onUsage={() => dismiss('/usage')} />}
+    {demoMode && <Feedback employee={auth.employee} token={auth.token} open={feedbackOpen} onOpen={() => { setMobileOpen(false); setFeedbackOpen(true) }} onClose={() => setFeedbackOpen(false)} />}
+    {session && !feedbackOpen && <SessionDialog session={session} onClose={() => dismiss('/home')} onUsage={() => dismiss('/usage')} />}
   </div>
 }
 
@@ -236,7 +239,7 @@ function AppRoutes() {
   return <Routes>
     <Route path="/demo/:moduleName" element={<DemoModule />} />
     <Route path="/login" element={auth ? <Navigate to="/home" replace /> : <Login onLogin={(result) => { setSessionError(''); setAuth(result) }} initialError={sessionError} />} />
-    <Route path="*" element={auth ? <Portal auth={auth} onSignOut={signOut} onAuthRefresh={refreshAuth} sessionError={sessionError} /> : <Navigate to="/login" replace />} />
+    <Route path="*" element={auth ? <Portal key={auth.token} auth={auth} onSignOut={signOut} onAuthRefresh={refreshAuth} sessionError={sessionError} /> : <Navigate to="/login" replace />} />
   </Routes>
 }
 
