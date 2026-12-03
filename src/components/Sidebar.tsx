@@ -1,22 +1,22 @@
-import { BarChart3, ChevronLeft, ChevronRight, CircleHelp, House, Settings, Shield, UserRound } from 'lucide-react'
+import { BarChart3, ChevronLeft, ChevronRight, House, Settings, Shield, UserRound } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 interface SidebarProps {
   collapsed: boolean
   mobileOpen: boolean
   isAdmin: boolean
+  demoAdmin: boolean
   onToggle: () => void
   onNavigate: () => void
 }
 
-export default function Sidebar({ collapsed, mobileOpen, isAdmin, onToggle, onNavigate }: SidebarProps) {
+export default function Sidebar({ collapsed, mobileOpen, isAdmin, demoAdmin, onToggle, onNavigate }: SidebarProps) {
   const items = [
     { label: 'Home', path: '/home', icon: House },
     { label: 'Usage', path: '/usage', icon: BarChart3 },
     { label: 'Settings', path: '/settings', icon: Settings },
     { label: 'My Profile', path: '/profile', icon: UserRound },
-    { label: 'Help & Support', path: '/help', icon: CircleHelp },
-    ...(isAdmin ? [{ label: 'Admin', path: '/admin/users', icon: Shield }] : []),
+    ...(isAdmin ? [{ label: demoAdmin ? 'Employee Management' : 'Admin', path: '/admin/users', icon: Shield }] : []),
   ]
   return (
     <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`}>

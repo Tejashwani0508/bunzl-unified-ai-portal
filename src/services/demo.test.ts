@@ -1,61 +1,99 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { demoApi } from './demo'
+import { decideTokenRequest, listManagedEmployees, listTokenRequests, submitTokenRequest, updateManagedEmployee } from './demoManagement'
 
-const originalUsage = { spark: 100_000, asknexa: 80_000, matchpoint: 40_000, scout: 25_000 }
-const settings = { quotaAlerts: true, usageDigest: true }
-const serviceKey = 'bunzl-demo-local-service-v1'
+function signIn(id: string) { localStorage.setItem('bunzl-demo-session', JSON.stringify({ id })) }
+afterEach(() => { localStorage.clear(); vi.useRealTimers() })
 
-afterEach(() => localStorage.clear())
-
-it('reads legacy usage without changing stored data and initializes new apps to zero', async () => {
-  const legacy = JSON.stringify({ usage: originalUsage, history: [], preferences: { emailUpdates: true, quotaAlerts: true } })
+it('keeps legacy usage unassigned and preserves existing stored data', async () => {
+  const legacy = JSON.stringify({ usage: { spark: 12345 } })
+  const service = JSON.stringify({ settings: { quotaAlerts: false, usageDigest: true }, ledger: [{ totalTokens: 99 }] })
   localStorage.setItem('bunzl-demo-v1', legacy)
-  localStorage.setItem('bunzl-demo-session', '{"id":"EMP001"}')
-  expect((await demoApi.quota()).remaining).toBe(755_000)
-  const usage = await demoApi.breakdown()
-  expect(usage.filter((row) => ['pulse', 'novaai', 'atlas'].includes(row.moduleName)).map((row) => row.totalTokens)).toEqual([0, 0, 0])
+  localStorage.setItem('bunzl-demo-local-service-v1', service)
+  signIn('EMP001')
+  expect((await demoApi.quota('EMP001')).used).toBe(0)
+  expect(await demoApi.settings('EMP001')).toEqual({ quotaAlerts: false, usageDigest: true })
   expect(localStorage.getItem('bunzl-demo-v1')).toBe(legacy)
-  expect(localStorage.getItem('bunzl-demo-session')).toBe('{"id":"EMP001"}')
-  expect(localStorage.getItem(serviceKey)).toBeNull()
+  expect(localStorage.getItem('bunzl-demo-local-service-v1')).toBe(service)
 })
 
-it('keeps older local-service balances and settings when new keys are absent', async () => {
-  const saved = JSON.stringify({
-    startingUsage: originalUsage,
-    sessions: [],
-    ledger: [{ requestId: 'old', moduleName: 'spark', timestamp: '2026-01-01T00:00:00Z', totalTokens: 2_500, status: 'completed', estimatedCostUsd: null }],
-    settings: { quotaAlerts: false, usageDigest: true },
-  })
-  localStorage.setItem(serviceKey, saved)
-  expect((await demoApi.quota()).remaining).toBe(752_500)
-  expect(await demoApi.settings()).toEqual({ quotaAlerts: false, usageDigest: true })
-  expect((await demoApi.breakdown()).filter((row) => ['pulse', 'novaai', 'atlas'].includes(row.moduleName)).map((row) => row.totalTokens)).toEqual([0, 0, 0])
-  expect(localStorage.getItem(serviceKey)).toBe(saved)
+it('isolates usage and enforces assigned applications in demo actions', async () => {
+  signIn('EMP001')
+  const session = await demoApi.start('EMP001', 'spark')
+  await demoApi.invoke('EMP001', 'spark', session.sessionId, 'Test')
+  expect((await demoApi.quota('EMP001')).used).toBe(2500)
+  signIn('EMP002')
+  expect((await demoApi.quota('EMP002')).used).toBe(0)
+  await expect(demoApi.invoke('EMP002', 'spark', session.sessionId, 'Test')).rejects.toThrow('Session not found')
+  signIn('EMP004')
+  const usage = await demoApi.adminUsage('EMP004')
+  expect(usage.find((row) => row.employee.id === 'EMP001')?.breakdown.find((row) => row.moduleName === 'spark')?.totalTokens).toBe(2500)
+  expect(usage.find((row) => row.employee.id === 'EMP002')?.quota.used).toBe(0)
+  const employee = listManagedEmployees('EMP004').find((item) => item.id === 'EMP002')!
+  updateManagedEmployee('EMP004', { ...employee, monthlyLimit: 2000, applications: employee.applications.filter((item) => item !== 'spark') }, employee)
+  signIn('EMP002')
+  expect((await demoApi.modules('EMP002')).some((item) => item.moduleName === 'spark')).toBe(false)
+  await expect(demoApi.start('EMP002', 'spark')).rejects.toThrow('Application access is not assigned')
+  const limitedSession = await demoApi.start('EMP002', 'scout')
+  await expect(demoApi.invoke('EMP002', 'scout', limitedSession.sessionId, 'Test')).rejects.toThrow('Insufficient quota')
+  await expect(demoApi.adminUsage('EMP002')).rejects.toThrow('Administrator access is required')
 })
 
-it('preserves saved new-app usage and includes it in the balance', async () => {
-  const saved = JSON.stringify({
-    startingUsage: { ...originalUsage, pulse: 300, novaai: 200 },
-    sessions: [],
-    ledger: [{ requestId: 'existing', moduleName: 'atlas', timestamp: '2026-01-01T00:00:00Z', totalTokens: 700, status: 'completed', estimatedCostUsd: null }],
-    settings,
-  })
-  localStorage.setItem(serviceKey, saved)
-  expect(await demoApi.breakdown()).toEqual(expect.arrayContaining([
-    { moduleName: 'pulse', totalTokens: 300 },
-    { moduleName: 'novaai', totalTokens: 200 },
-    { moduleName: 'atlas', totalTokens: 700 },
-    { moduleName: 'spark', totalTokens: 100_000 },
-  ]))
-  expect((await demoApi.quota()).used).toBe(246_200)
-  expect((await demoApi.quota()).remaining).toBe(753_800)
-  expect(localStorage.getItem(serviceKey)).toBe(saved)
+it('checks administrator actions and applies an approval once', () => {
+  signIn('EMP001')
+  expect(() => listManagedEmployees('EMP001')).toThrow('Administrator access is required')
+  submitTokenRequest('EMP001', 5000)
+  expect(() => decideTokenRequest('EMP001', listTokenRequests('EMP001')[0].id, 'approved')).toThrow('Administrator access is required')
+  signIn('EMP004')
+  const request = listTokenRequests('EMP004')[0]
+  decideTokenRequest('EMP004', request.id, 'approved')
+  expect(listManagedEmployees('EMP004').find((employee) => employee.id === 'EMP001')?.monthlyLimit).toBe(1_005_000)
+  expect(() => decideTokenRequest('EMP004', request.id, 'approved')).toThrow('no longer pending')
 })
 
-it('rejects invalid new-app usage instead of replacing it', async () => {
-  const saved = JSON.stringify({ startingUsage: { ...originalUsage, pulse: -1 }, sessions: [], ledger: [], settings })
-  localStorage.setItem(serviceKey, saved)
-  await expect(demoApi.quota()).rejects.toThrow('Saved demo data is invalid.')
-  expect(localStorage.getItem(serviceKey)).toBe(saved)
+it('rejects requests without changing quota and prevents removing the last administrator', () => {
+  signIn('EMP001')
+  submitTokenRequest('EMP001', 5000)
+  signIn('EMP005')
+  decideTokenRequest('EMP005', listTokenRequests('EMP005')[0].id, 'rejected')
+  const employees = listManagedEmployees('EMP005')
+  expect(employees.find((employee) => employee.id === 'EMP001')?.monthlyLimit).toBe(1_000_000)
+  const syed = employees.find((employee) => employee.id === 'EMP004')!
+  updateManagedEmployee('EMP005', { ...syed, role: 'employee' }, syed)
+  const sanjay = listManagedEmployees('EMP005').find((employee) => employee.id === 'EMP005')!
+  expect(() => updateManagedEmployee('EMP005', { ...sanjay, role: 'employee' }, sanjay)).toThrow('At least one administrator')
+})
+
+it('resets monthly usage while retaining the recurring quota', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-15T00:00:00Z'))
+  signIn('EMP001')
+  const session = await demoApi.start('EMP001', 'spark')
+  await demoApi.invoke('EMP001', 'spark', session.sessionId, 'Test')
+  expect((await demoApi.quota('EMP001')).used).toBe(2500)
+  submitTokenRequest('EMP001', 5000)
+  signIn('EMP004')
+  decideTokenRequest('EMP004', listTokenRequests('EMP004')[0].id, 'approved')
+  signIn('EMP001')
+  vi.setSystemTime(new Date('2027-01-01T00:00:00Z'))
+  expect((await demoApi.quota('EMP001')).used).toBe(0)
+  expect((await demoApi.quota('EMP001')).limit).toBe(1_005_000)
+})
+
+it('does not overwrite a newer quota with a stale employee edit', () => {
+  signIn('EMP001')
+  submitTokenRequest('EMP001', 5000)
+  signIn('EMP004')
+  const employee = listManagedEmployees('EMP004').find((item) => item.id === 'EMP001')!
+  decideTokenRequest('EMP004', listTokenRequests('EMP004')[0].id, 'approved')
+  expect(() => updateManagedEmployee('EMP004', { ...employee, name: 'Updated' }, employee)).toThrow('Employee details changed')
+  expect(listManagedEmployees('EMP004').find((item) => item.id === 'EMP001')?.monthlyLimit).toBe(1_005_000)
+})
+
+it('rejects actions using another employee token and invalid stored data', async () => {
+  signIn('EMP001')
+  await expect(demoApi.quota('EMP004')).rejects.toThrow('session is invalid')
+  localStorage.setItem('bunzl-demo-management-v1', '{}')
+  await expect(demoApi.quota('EMP001')).rejects.toThrow('management data is invalid')
 })

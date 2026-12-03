@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import Header from './components/Header'
@@ -7,11 +7,12 @@ import Home from './pages/Home'
 import ApiUsage from './pages/ApiUsage'
 import ApiSettings from './pages/ApiSettings'
 import MyProfile from './pages/MyProfile'
-import Help from './pages/Help'
 import ApiAdmin from './pages/ApiAdmin'
+import DemoAdmin from './pages/DemoAdmin'
 import DemoModule from './pages/DemoModule'
-import { DEMO_EMPLOYEE_SESSION_KEY, demoEmployees, findDemoEmployee } from './config/demoEmployees'
+import { DEMO_EMPLOYEE_SESSION_KEY } from './config/demoEmployees'
 import type { DemoEmployee } from './config/demoEmployees'
+import { findManagedEmployee, listDemoEmployees, requireDemoUser } from './services/demoManagement'
 import { api, ApiError, demoMode, errorMessage } from './services/api'
 import type { Module, Session, User } from './services/api'
 
@@ -28,25 +29,26 @@ function readDemoSession(): { employee: DemoEmployee | undefined; error: string 
     let value: unknown
     try { value = JSON.parse(stored) } catch { return { employee: undefined, error: 'The saved demo session is invalid. Please select an employee and log in again.' } }
     const id = value && typeof value === 'object' && 'id' in value && typeof value.id === 'string' ? value.id : ''
-    const employee = findDemoEmployee(id)
+    const employee = findManagedEmployee(id)
     return employee
       ? { employee, error: '' }
       : { employee: undefined, error: 'The saved demo session is invalid. Please select an employee and log in again.' }
-  } catch {
-    return { employee: undefined, error: 'Unable to read your demo session in this browser. Check your storage settings.' }
+  } catch (failure) {
+    return { employee: undefined, error: `Unable to read your demo session: ${errorMessage(failure)}` }
   }
 }
 
 function demoAuth(employee: DemoEmployee): Auth {
-  return { employee, token: 'employee', user: { id: 'employee', displayName: employee.name, email: employee.email ?? '', roles: [employee.role] } }
+  return { employee, token: employee.id, user: { id: employee.id, displayName: employee.name, email: employee.email ?? '', roles: [employee.role] } }
 }
 
 function Login({ onLogin, initialError }: { onLogin: (auth: Auth) => void; initialError: string }) {
   const [fixture, setFixture] = useState('')
   const [error, setError] = useState(initialError)
+  const employees = useQuery({ queryKey: ['demo-employees'], queryFn: async () => listDemoEmployees(), enabled: demoMode })
   const navigate = useNavigate()
   function login() {
-    const employee = findDemoEmployee(fixture)
+    const employee = employees.data?.find((item) => item.id === fixture)
     if (!employee) { setError('Please select an employee to continue.'); return }
     try {
       localStorage.setItem(DEMO_EMPLOYEE_SESSION_KEY, JSON.stringify(employee))
@@ -62,7 +64,8 @@ function Login({ onLogin, initialError }: { onLogin: (auth: Auth) => void; initi
       <p>Sign in with a demo profile to explore your assigned AI applications.</p>
       <div className="demo-banner login-banner">DEMO MODE · No real authentication</div>
       <label htmlFor="fixture">Demo profile</label>
-      <select id="fixture" value={fixture} onChange={(event) => { setFixture(event.target.value); setError('') }} aria-invalid={Boolean(error)} aria-describedby={error ? 'login-error' : undefined}><option value="" disabled>Select an employee</option>{demoEmployees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</select>
+      <select id="fixture" value={fixture} onChange={(event) => { setFixture(event.target.value); setError('') }} aria-invalid={Boolean(error)} aria-describedby={error ? 'login-error' : undefined}><option value="" disabled>Select an employee</option>{employees.data?.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</select>
+      {employees.isError && <p className="form-error" role="alert">Unable to load demo users: {errorMessage(employees.error)}</p>}
       {error && <p id="login-error" className="form-error" role="alert">{error}</p>}
       <button className="open-button login-button" onClick={login}>Login</button>
     </> : <p role="alert">Production sign-in is not configured. Entra and the approved backend integration must be implemented before deployment.</p>}
@@ -99,7 +102,7 @@ function SessionDialog({ session, onClose, onUsage }: { session: Session; onClos
   </div></div>
 }
 
-function Portal({ auth, onSignOut, sessionError }: { auth: Auth; onSignOut: () => void; sessionError: string }) {
+function Portal({ auth, onSignOut, onAuthRefresh, sessionError }: { auth: Auth; onSignOut: () => void; onAuthRefresh: () => void; sessionError: string }) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [launching, setLaunching] = useState<string | null>(null)
@@ -142,6 +145,11 @@ function Portal({ auth, onSignOut, sessionError }: { auth: Auth; onSignOut: () =
     navigate(path)
   }
   async function openModule(module: Module) {
+    if (demoMode) {
+      try {
+        if (!requireDemoUser(auth.token).applications.includes(module.moduleName)) throw new Error('Application access is not assigned.')
+      } catch (failure) { setLaunchError(errorMessage(failure)); return }
+    }
     if (demoMode && module.integrationUrl !== undefined) {
       setLaunchError(''); setFallbackUrl('')
       if (!module.integrationUrl.trim()) { setLaunchError('Application integration is not configured yet.'); return }
@@ -175,7 +183,7 @@ function Portal({ auth, onSignOut, sessionError }: { auth: Auth; onSignOut: () =
   return <div className={`portal ${collapsed ? 'sidebar-collapsed' : ''}`}>
     <Header employee={auth.employee} quota={quota.data} onMenu={() => setMobileOpen(!mobileOpen)} onSignOut={onSignOut} />
     {mobileOpen && <button className="drawer-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close navigation" />}
-    <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} isAdmin={auth.user.roles.includes('admin')} onToggle={() => setCollapsed(!collapsed)} onNavigate={() => setMobileOpen(false)} />
+    <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} isAdmin={auth.user.roles.includes('admin')} demoAdmin={demoMode} onToggle={() => setCollapsed(!collapsed)} onNavigate={() => setMobileOpen(false)} />
     <main className="main-content"><div className="demo-banner">DEMO MODE · Simulated identity, applications and usage</div><div className="content-wrap">
       {sessionError && <div className="storage-warning" role="alert">{sessionError}</div>}
       {sessionExpired && <div className="storage-warning" role="alert">Your session has expired. <button onClick={onSignOut}>Sign in again</button></div>}
@@ -187,10 +195,10 @@ function Portal({ auth, onSignOut, sessionError }: { auth: Auth; onSignOut: () =
           <Route path="/home" element={<Home modules={modules.data.filter((item) => item.isEnabled)} quota={quota.data} breakdown={breakdown.data} onOpen={openModule} onRetry={() => { void modules.refetch() }} launching={launching} />} />
           <Route path="/usage" element={<ApiUsage token={auth.token} modules={modules.data} quota={quota.data} />} />
           <Route path="/settings" element={<ApiSettings token={auth.token} />} />
-          <Route path="/profile" element={<MyProfile employee={auth.employee} />} />
-          <Route path="/help" element={<Help />} />
-          <Route path="/admin/users" element={auth.user.roles.includes('admin') ? <ApiAdmin token={auth.token} modules={modules.data} currentUserId={auth.user.id} /> : <Navigate to="/access-denied" replace />} />
-          <Route path="/admin/reports" element={auth.user.roles.includes('admin') ? <ApiAdmin token={auth.token} modules={modules.data} currentUserId={auth.user.id} reports /> : <Navigate to="/access-denied" replace />} />
+          <Route path="/profile" element={<MyProfile employee={auth.employee} token={demoMode ? auth.token : undefined} onChanged={onAuthRefresh} />} />
+          <Route path="/admin/settings" element={auth.user.roles.includes('admin') ? <Navigate to="/admin/users" replace /> : <Navigate to="/access-denied" replace />} />
+          <Route path="/admin/users" element={auth.user.roles.includes('admin') ? demoMode ? <DemoAdmin token={auth.token} onChanged={() => { onAuthRefresh(); void client.invalidateQueries() }} /> : <ApiAdmin token={auth.token} modules={modules.data} currentUserId={auth.user.id} /> : <Navigate to="/access-denied" replace />} />
+          <Route path="/admin/reports" element={auth.user.roles.includes('admin') ? demoMode ? <Navigate to="/admin/users" replace /> : <ApiAdmin token={auth.token} modules={modules.data} currentUserId={auth.user.id} reports /> : <Navigate to="/access-denied" replace />} />
           <Route path="/access-denied" element={<div className="empty-panel"><h1>Access denied</h1><p>You do not have permission to view this page.</p></div>} />
           <Route path="/" element={<Navigate to="/home" replace />} />
           <Route path="*" element={<div className="empty-panel"><h1>Page not found</h1><p>This page does not exist.</p></div>} />
@@ -206,6 +214,18 @@ function AppRoutes() {
   const [auth, setAuth] = useState<Auth | null>(() => savedSession.employee ? demoAuth(savedSession.employee) : null)
   const [sessionError, setSessionError] = useState(savedSession.error)
   const client = useQueryClient()
+  const refreshAuth = useCallback(() => {
+    const current = readDemoSession()
+    setSessionError(current.error)
+    setAuth(current.employee ? demoAuth(current.employee) : null)
+  }, [])
+  useEffect(() => {
+    if (!demoMode) return
+    function refreshStorage() { refreshAuth(); void client.invalidateQueries() }
+    window.addEventListener('focus', refreshAuth)
+    window.addEventListener('storage', refreshStorage)
+    return () => { window.removeEventListener('focus', refreshAuth); window.removeEventListener('storage', refreshStorage) }
+  }, [client, refreshAuth])
   function signOut() {
     try { localStorage.removeItem(DEMO_EMPLOYEE_SESSION_KEY) }
     catch { setSessionError('Unable to clear your demo session. Check your browser storage settings and try again.'); return }
@@ -216,7 +236,7 @@ function AppRoutes() {
   return <Routes>
     <Route path="/demo/:moduleName" element={<DemoModule />} />
     <Route path="/login" element={auth ? <Navigate to="/home" replace /> : <Login onLogin={(result) => { setSessionError(''); setAuth(result) }} initialError={sessionError} />} />
-    <Route path="*" element={auth ? <Portal auth={auth} onSignOut={signOut} sessionError={sessionError} /> : <Navigate to="/login" replace />} />
+    <Route path="*" element={auth ? <Portal auth={auth} onSignOut={signOut} onAuthRefresh={refreshAuth} sessionError={sessionError} /> : <Navigate to="/login" replace />} />
   </Routes>
 }
 

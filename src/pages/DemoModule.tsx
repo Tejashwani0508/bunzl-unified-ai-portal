@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { api, demoMode, errorMessage } from '../services/api'
-import { DEMO_EMPLOYEE_SESSION_KEY, findDemoEmployee } from '../config/demoEmployees'
+import { DEMO_EMPLOYEE_SESSION_KEY } from '../config/demoEmployees'
+import { findManagedEmployee } from '../services/demoManagement'
 
 export default function DemoModule() {
   const { moduleName = '' } = useParams()
@@ -14,8 +15,8 @@ export default function DemoModule() {
     try {
       const saved = localStorage.getItem(DEMO_EMPLOYEE_SESSION_KEY)
       const value: unknown = saved ? JSON.parse(saved) : null
-      if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string' || !findDemoEmployee(value.id)) throw new Error('Please sign in again from the portal.')
-      return { token: 'employee', error: '' }
+      if (!value || typeof value !== 'object' || !('id' in value) || typeof value.id !== 'string' || !findManagedEmployee(value.id)) throw new Error('Please sign in again from the portal.')
+      return { token: value.id, error: '' }
     } catch (failure) { return { token: '', error: errorMessage(failure) } }
   }, [fixture, sessionId])
   const token = identity.token

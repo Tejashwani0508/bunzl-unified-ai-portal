@@ -5,10 +5,12 @@
 The development demo runs entirely in the browser. Applications open in separate
 tabs; no real authentication, AI provider, or notification service is used.
 The selected employee is saved under `bunzl-demo-session` and restored after a
-refresh. Demo usage, sessions, and preferences are saved separately under
-`bunzl-demo-local-service-v1`. If present, usage totals from the earlier
-`bunzl-demo-v1` prototype are used as the initial balance; that key is never
-changed or deleted. Earlier request history and preferences are not imported.
+refresh. Demo users, roles, assignments, quotas and requests are saved under
+`bunzl-demo-management-v1`; usage, sessions and preferences are stored per user
+under `bunzl-demo-local-service-v2:<employee-id>`. Old `bunzl-demo-v1` and
+`bunzl-demo-local-service-v1` data are left untouched. Their usage is unassigned,
+not attributed to any employee; old shared notification preferences are used as
+initial defaults for each employee when available.
 
 ### Run the demo
 
@@ -25,20 +27,20 @@ npm run dev
 ```
 
 Open the frontend address printed by Vite. Choose an employee and select Login.
-The three employee names use the existing shared demo account and usage balance;
-their IDs are presentation-only and do not provide real authentication or
-per-employee permissions. Logout clears the selected employee session only.
-Settings contains the shared demo notification preferences; My Profile shows
-the selected employee's details. Employee email addresses are unconfigured until
-added to the employee configuration.
+Syed and Sanjay are the initial administrators; the other three users are
+employees. Administrators can manage demo users, roles, applications, quotas and
+token requests. Approved token requests increase the recurring monthly quota.
+New users start with all seven applications and a quota of 1,000,000 tokens.
+Each demo user has separate usage and preferences. Subscription details are not
+configured. Logout clears the selected employee session only.
 Open Spark, submit a request in the new tab, select **Exit session**, and return
 to the portal. The session summary and refreshed quota will appear.
 
-The frontend demo does not need the mock API. Its data is shared between demo
-profiles in the same browser and remains after logout. Vite's `/api` proxy is
-retained for the separate API-backed integration paths. The demo is not real
-authentication, authorization, or production metering. Avoid entering sensitive
-information.
+The frontend demo does not need the mock API. Data remains in the browser after
+logout. Role and action checks simulate the intended workflow, but anyone using
+the browser can select an administrator or change local data; they do not
+provide security or privacy. Do not enter sensitive information. Vite's `/api`
+proxy is retained for separate API-backed integration paths.
 
 Pulse, Nova AI, and Atlas appear with placeholder descriptions and zero initial
 usage. Configure `VITE_PULSE_URL`, `VITE_NOVA_AI_URL`, and `VITE_ATLAS_URL` with
@@ -80,9 +82,8 @@ Production sign-in intentionally shows an unavailable message rather than
 falling back to mock authentication. Entra/MSAL sign-in and token exchange,
 approved APIM and module URLs, real module session integration, complete
 reporting/sorting, and production API contract validation remain unimplemented.
-The demo admin editor uses the administrator's assigned modules as its registry
-and does not permit self-editing; a production admin registry and quota-group
-contract must be confirmed. The mock API and its demo identities must never be deployed as
+The browser-only admin editor is not production authorization; a production
+admin registry and quota-group contract must be confirmed. The mock API and its demo identities must never be deployed as
 production security controls. Confirm the contracts and issuer/audience with
 the backend and APIM owners. `.env.example` lists placeholders; never put
 secrets in Vite environment variables.

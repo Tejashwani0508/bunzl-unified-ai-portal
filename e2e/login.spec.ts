@@ -5,9 +5,11 @@ const usageKey = 'bunzl-demo-v1'
 const usageData = JSON.stringify({ usage: { spark: 110000, asknexa: 80000, matchpoint: 40000, scout: 25000 }, history: [], preferences: { emailUpdates: true, quotaAlerts: true } })
 
 for (const employee of [
-  { id: 'EMP001', name: 'Tejashwani Paidi' },
-  { id: 'EMP002', name: 'Ashok' },
-  { id: 'EMP003', name: 'Anupama' },
+  { id: 'EMP001', name: 'Tejashwani Paidi', role: 'employee' },
+  { id: 'EMP002', name: 'Ashok', role: 'employee' },
+  { id: 'EMP003', name: 'Anupama', role: 'employee' },
+  { id: 'EMP004', name: 'Syed', role: 'admin' },
+  { id: 'EMP005', name: 'Sanjay', role: 'admin' },
 ]) {
   test(`${employee.name} can log in, refresh, navigate, and log out`, async ({ page }) => {
     const apiRequests: string[] = []
@@ -17,8 +19,9 @@ for (const employee of [
     await page.getByLabel('Demo profile').selectOption(employee.id)
     await page.getByRole('button', { name: 'Login' }).click()
     await expect(page.getByRole('banner').getByText(`${employee.name} · Employee`)).toBeVisible()
+    await expect(page.getByRole('banner')).toContainText(`Demo session · ${employee.role === 'admin' ? 'Administrator' : 'Employee'}`)
     expect(JSON.parse((await page.evaluate((key) => localStorage.getItem(key), sessionKey)) ?? 'null')).toMatchObject({ id: employee.id, name: employee.name, designation: 'Employee' })
-    await expect(page.locator('.header-quota')).toHaveText('745,000 tokens left')
+    await expect(page.locator('.header-quota')).toHaveText('1,000,000 tokens left')
     await page.getByRole('link', { name: 'Usage' }).click()
     await page.reload()
     await expect(page).toHaveURL(/\/usage$/)
@@ -37,7 +40,7 @@ for (const employee of [
     await expect(profile.locator('dl div').filter({ has: page.getByText('Full Name', { exact: true }) }).locator('dd')).toHaveText(employee.name)
     await expect(profile.locator('dl div').filter({ has: page.getByText('Email Address', { exact: true }) }).locator('dd')).toHaveText('Not configured')
     await expect(profile.locator('dl div').filter({ has: page.getByText('Designation', { exact: true }) }).locator('dd')).toHaveText('Employee')
-    await expect(profile.locator('dl div').filter({ has: page.getByText('Role', { exact: true }) }).locator('dd')).toHaveText('employee')
+    await expect(profile.locator('dl div').filter({ has: page.getByText('Role', { exact: true }) }).locator('dd')).toHaveText(employee.role === 'admin' ? 'Administrator' : 'Employee')
     await page.reload()
     await expect(page.getByRole('heading', { name: 'My Profile' })).toBeVisible()
     await expect(page.getByText(employee.name, { exact: true })).toBeVisible()
@@ -52,7 +55,7 @@ for (const employee of [
 
 test('requires a valid employee selection', async ({ page }) => {
   await page.goto('/login')
-  await expect(page.getByLabel('Demo profile').locator('option')).toHaveText(['Select an employee', 'Tejashwani Paidi', 'Ashok', 'Anupama'])
+  await expect(page.getByLabel('Demo profile').locator('option')).toHaveText(['Select an employee', 'Tejashwani Paidi', 'Ashok', 'Anupama', 'Syed', 'Sanjay'])
   await page.getByRole('button', { name: 'Login' }).click()
   await expect(page.getByRole('alert')).toHaveText('Please select an employee to continue.')
   await expect(page).toHaveURL(/\/login$/)
@@ -81,7 +84,7 @@ test('an invalid saved session is reported without touching usage data', async (
   expect(await page.evaluate((key) => localStorage.getItem(key), usageKey)).toBe('existing usage data')
 })
 
-test('employee selections retain the shared demo balance', async ({ page }) => {
+test('employee selections show their own profile and initial balance', async ({ page }) => {
   await page.goto('/login')
   await page.getByLabel('Demo profile').selectOption('EMP001')
   await page.getByRole('button', { name: 'Login' }).click()
@@ -131,18 +134,18 @@ test('logout preserves locally saved preferences', async ({ page }) => {
   await expect(page.getByLabel('Quota alerts')).not.toBeChecked()
   await expect(page.getByLabel('Usage digest')).toBeChecked()
   await page.getByRole('button', { name: 'Logout' }).click()
-  await page.getByLabel('Demo profile').selectOption('EMP002')
+  await page.getByLabel('Demo profile').selectOption('EMP001')
   await page.getByRole('button', { name: 'Login' }).click()
   await page.getByRole('link', { name: 'Settings' }).click()
   await expect(page.getByLabel('Quota alerts')).not.toBeChecked()
 })
 
-test('invalid legacy usage is reported without replacing it', async ({ page }) => {
+test('unassigned legacy usage is not modified or attributed to an employee', async ({ page }) => {
   await page.goto('/login')
   await page.evaluate((key) => localStorage.setItem(key, 'invalid data'), usageKey)
   await page.getByLabel('Demo profile').selectOption('EMP001')
   await page.getByRole('button', { name: 'Login' }).click()
-  await expect(page.getByText('Existing demo usage data is invalid.').first()).toBeVisible()
+  await expect(page.locator('.header-quota')).toHaveText('1,000,000 tokens left')
   expect(await page.evaluate((key) => localStorage.getItem(key), usageKey)).toBe('invalid data')
 })
 

@@ -21,7 +21,7 @@ export default function Header({ employee, quota, onMenu, onSignOut }: HeaderPro
       <div className="header-user">
         {quota && <span className="header-quota">{quota.remaining.toLocaleString('en-US')} tokens left</span>}
         <div className="user-avatar"><UserRound size={19} aria-hidden="true" /></div>
-        <div className="user-details"><div className="user-name">{employee.name} · {employee.designation}</div><div className="session"><span />Demo session</div></div>
+        <div className="user-details"><div className="user-name">{employee.name} · {employee.designation}</div><div className="session"><span />Demo session · {employee.role === 'admin' ? 'Administrator' : 'Employee'}</div></div>
         <button className="sign-out" onClick={onSignOut} title="Logout" aria-label="Logout"><LogOut size={18} /></button>
       </div>
     </header>

@@ -143,15 +143,15 @@ async function request<T>(path: string, parse: (value: unknown) => T, options: {
 }
 
 export const api = {
-  modules: (token: string, signal?: AbortSignal) => demoMode ? demoApi.modules() : request('/modules', (value) => array(value, parseModule), { token, signal }),
-  quota: (token: string, signal?: AbortSignal) => demoMode ? demoApi.quota() : request('/quota', parseQuota, { token, signal }),
-  breakdown: (token: string, signal?: AbortSignal) => demoMode ? demoApi.breakdown() : request('/usage/modules', (value) => array(value, (item) => { const v = object(item); return { moduleName: string(v.moduleName), totalTokens: number(v.totalTokens) } }), { token, signal }),
+  modules: (token: string, signal?: AbortSignal) => demoMode ? demoApi.modules(token) : request('/modules', (value) => array(value, parseModule), { token, signal }),
+  quota: (token: string, signal?: AbortSignal) => demoMode ? demoApi.quota(token) : request('/quota', parseQuota, { token, signal }),
+  breakdown: (token: string, signal?: AbortSignal) => demoMode ? demoApi.breakdown(token) : request('/usage/modules', (value) => array(value, (item) => { const v = object(item); return { moduleName: string(v.moduleName), totalTokens: number(v.totalTokens) } }), { token, signal }),
   history: (token: string, params: URLSearchParams, signal?: AbortSignal) => demoMode ? demoApi.history(token, params) : request(`/usage/history?${params}`, (value) => { const v = object(value); return { items: array(v.items, parseUsage), total: number(v.total), page: number(v.page), pageSize: number(v.pageSize) } }, { token, signal }),
   start: (token: string, moduleName: string) => demoMode ? demoApi.start(token, moduleName) : request('/sessions/start', parseSession, { token, method: 'POST', body: { moduleName } }),
-  sessions: (token: string, signal?: AbortSignal) => demoMode ? demoApi.sessions() : request('/sessions?status=completed', (value) => array(value, parseSession), { token, signal }),
+  sessions: (token: string, signal?: AbortSignal) => demoMode ? demoApi.sessions(token) : request('/sessions?status=completed', (value) => array(value, parseSession), { token, signal }),
   heartbeat: (token: string, id: string) => demoMode ? demoApi.heartbeat(token, id) : request(`/sessions/${encodeURIComponent(id)}/heartbeat`, parseSession, { token, method: 'POST' }),
   end: (token: string, id: string) => demoMode ? demoApi.end(token, id) : request(`/sessions/${encodeURIComponent(id)}/end`, parseSession, { token, method: 'POST' }),
-  settings: (token: string, signal?: AbortSignal) => demoMode ? demoApi.settings() : request('/settings', parseSettings, { token, signal }),
+  settings: (token: string, signal?: AbortSignal) => demoMode ? demoApi.settings(token) : request('/settings', parseSettings, { token, signal }),
   saveSettings: (token: string, settings: Settings) => demoMode ? demoApi.saveSettings(token, settings) : request('/settings', parseSettings, { token, method: 'PUT', body: settings }),
   invoke: (token: string, moduleName: string, sessionId: string, prompt: string) => demoMode ? demoApi.invoke(token, moduleName, sessionId, prompt) : request(`/gateway/${encodeURIComponent(moduleName)}/invoke`, (value) => { const v = object(value); return { content: string(v.content) } }, { token, method: 'POST', body: { sessionId, prompt, feature: 'request' } }),
   adminUsers: (token: string, search: string, page: number, signal?: AbortSignal) => request(`/admin/users?${new URLSearchParams({ search, page: String(page) })}`, (value) => { const v = object(value); return { items: array(v.items, (item) => { const data = object(item); return { ...parseUser(item), permissions: array(data.permissions, string) } }), total: number(v.total), pageSize: number(v.pageSize) } }, { token, signal }),
